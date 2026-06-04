@@ -1,0 +1,873 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+<title>Hop Runner</title>
+<meta name="description" content="A tiny, friendly one-tap endless runner. Click or tap to jump." />
+<style>
+  :root {
+    --bg: #f4f6fb;
+    --ink: #1f2740;
+    --ground: #2a3454;
+    --accent: #4f6ef0;
+    --accent-soft: #98abf7;
+    --danger: #f0654f;
+    --gold: #f5b73d;
+    --muted: #8a93ad;
+  }
+
+  * { box-sizing: border-box; }
+
+  html, body {
+    margin: 0;
+    height: 100%;
+    background: var(--bg);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    color: var(--ink);
+    overflow: hidden;
+    -webkit-user-select: none;
+    user-select: none;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  #wrap {
+    position: relative;
+    width: 100%;
+    height: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  #stage {
+    position: relative;
+    width: min(960px, 96vw);
+    aspect-ratio: 2 / 1;
+    max-height: 94vh;
+    border-radius: 18px;
+    background: #ffffff;
+    box-shadow: 0 18px 50px rgba(31, 39, 64, 0.14);
+    overflow: hidden;
+  }
+
+  canvas {
+    display: block;
+    width: 100%;
+    height: 100%;
+  }
+
+  /* Overlay screens */
+  .screen {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    padding: 24px;
+    background: rgba(255, 255, 255, 0.72);
+    backdrop-filter: blur(2px);
+    cursor: pointer;
+  }
+  .screen.hidden { display: none; }
+
+  .title {
+    font-size: clamp(28px, 5vw, 52px);
+    font-weight: 800;
+    letter-spacing: -0.02em;
+    margin: 0 0 6px;
+  }
+  .title .dot { color: var(--accent); }
+
+  .sub {
+    font-size: clamp(14px, 2.2vw, 19px);
+    color: var(--muted);
+    margin: 0 0 26px;
+    font-weight: 500;
+  }
+
+  .cta {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    background: var(--accent);
+    color: #fff;
+    font-weight: 700;
+    font-size: clamp(15px, 2.4vw, 20px);
+    padding: 14px 30px;
+    border-radius: 999px;
+    box-shadow: 0 10px 24px rgba(79, 110, 240, 0.35);
+    animation: pulse 1.6s ease-in-out infinite;
+  }
+
+  @keyframes pulse {
+    0%, 100% { transform: translateY(0); }
+    50% { transform: translateY(-4px); }
+  }
+
+  .scoreline {
+    font-size: clamp(15px, 2.4vw, 20px);
+    font-weight: 600;
+    margin: 0 0 4px;
+  }
+  .scoreline .big { font-size: clamp(34px, 6vw, 64px); font-weight: 800; color: var(--accent); }
+  .best { color: var(--muted); font-size: clamp(13px, 2vw, 16px); font-weight: 600; margin: 0 0 24px; }
+  .newbest { color: var(--danger); font-weight: 800; }
+
+  /* Level picker */
+  .levels {
+    display: flex;
+    gap: 12px;
+    flex-wrap: wrap;
+    justify-content: center;
+    margin-bottom: 8px;
+  }
+  .lvl {
+    appearance: none;
+    border: 2px solid #e6e9f5;
+    background: #fff;
+    border-radius: 16px;
+    padding: 16px 18px;
+    min-width: 120px;
+    cursor: pointer;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 3px;
+    transition: transform 0.12s ease, border-color 0.12s ease, box-shadow 0.12s ease;
+    font-family: inherit;
+  }
+  .lvl:hover, .lvl:focus-visible {
+    transform: translateY(-3px);
+    border-color: var(--accent);
+    box-shadow: 0 10px 22px rgba(79, 110, 240, 0.18);
+    outline: none;
+  }
+  .lvl-name { font-size: clamp(16px, 2.4vw, 20px); font-weight: 800; color: var(--ink); letter-spacing: -0.01em; }
+  .lvl-desc { font-size: 13px; font-weight: 600; color: var(--accent); }
+  .lvl-best { font-size: 11px; font-weight: 600; color: var(--muted); letter-spacing: 0.03em; }
+  .lvl[data-level="easy"] .lvl-desc { color: #2bb673; }
+  .lvl[data-level="hard"] .lvl-desc { color: var(--danger); }
+
+  /* Speed selector */
+  .speedrow {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    margin-top: 16px;
+  }
+  .speedlabel {
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--muted);
+    text-transform: uppercase;
+    letter-spacing: 0.07em;
+  }
+  .speeds {
+    display: inline-flex;
+    gap: 4px;
+    background: #eef1fa;
+    padding: 4px;
+    border-radius: 999px;
+  }
+  .spd {
+    appearance: none;
+    border: none;
+    background: transparent;
+    font-family: inherit;
+    font-weight: 700;
+    font-size: 14px;
+    color: var(--muted);
+    padding: 7px 16px;
+    border-radius: 999px;
+    cursor: pointer;
+    transition: background 0.12s ease, color 0.12s ease, box-shadow 0.12s ease;
+  }
+  .spd:hover { color: var(--ink); }
+  .spd.selected {
+    background: #fff;
+    color: var(--accent);
+    box-shadow: 0 2px 6px rgba(31, 39, 64, 0.14);
+  }
+
+  .changelvl {
+    appearance: none;
+    border: none;
+    background: transparent;
+    color: var(--muted);
+    font-family: inherit;
+    font-size: 14px;
+    font-weight: 600;
+    margin-top: 16px;
+    cursor: pointer;
+    padding: 6px 10px;
+    border-radius: 8px;
+  }
+  .changelvl:hover { color: var(--ink); }
+
+  .hint {
+    position: absolute;
+    bottom: 14px;
+    left: 0; right: 0;
+    text-align: center;
+    color: var(--muted);
+    font-size: 13px;
+    font-weight: 500;
+    pointer-events: none;
+  }
+
+  @media (max-width: 520px) {
+    #stage { border-radius: 14px; }
+  }
+</style>
+</head>
+<body>
+<div id="wrap">
+  <div id="stage">
+    <canvas id="game"></canvas>
+
+    <!-- Start screen -->
+    <div id="startScreen" class="screen">
+      <h1 class="title">Hop Runner<span class="dot">.</span></h1>
+      <p class="sub">Tap to jump, grab the gold orbs, dodge the blocks. Pick a level:</p>
+      <div class="levels">
+        <button class="lvl" data-level="easy">
+          <span class="lvl-name">Easy</span>
+          <span class="lvl-desc">1 jump</span>
+          <span class="lvl-best" id="best-easy">Best 000</span>
+        </button>
+        <button class="lvl" data-level="medium">
+          <span class="lvl-name">Medium</span>
+          <span class="lvl-desc">2 jumps</span>
+          <span class="lvl-best" id="best-medium">Best 000</span>
+        </button>
+        <button class="lvl" data-level="hard">
+          <span class="lvl-name">Difficult</span>
+          <span class="lvl-desc">3 jumps</span>
+          <span class="lvl-best" id="best-hard">Best 000</span>
+        </button>
+      </div>
+      <div class="speedrow">
+        <span class="speedlabel">Speed</span>
+        <div class="speeds" id="speeds">
+          <button class="spd" data-speed="1">1×</button>
+          <button class="spd" data-speed="1.5">1.5×</button>
+          <button class="spd" data-speed="2">2×</button>
+        </div>
+      </div>
+      <div class="hint">Pick a speed, then a level. Any age. Good luck.</div>
+    </div>
+
+    <!-- Game over screen -->
+    <div id="overScreen" class="screen hidden">
+      <p id="overLevel" class="scoreline" style="color:var(--muted);text-transform:uppercase;letter-spacing:0.08em;font-size:13px;">Medium</p>
+      <p class="scoreline"><span id="finalScore" class="big">0</span></p>
+      <p id="bestLine" class="best">Best: 0</p>
+      <div class="cta">↻ Click to play again</div>
+      <button class="changelvl" id="changeLvl">← Change level</button>
+    </div>
+  </div>
+</div>
+
+<script>
+(function () {
+  "use strict";
+
+  const canvas = document.getElementById("game");
+  const ctx = canvas.getContext("2d");
+  const stage = document.getElementById("stage");
+  const startScreen = document.getElementById("startScreen");
+  const overScreen = document.getElementById("overScreen");
+  const finalScoreEl = document.getElementById("finalScore");
+  const bestLineEl = document.getElementById("bestLine");
+  const overLevelEl = document.getElementById("overLevel");
+  const changeLvlBtn = document.getElementById("changeLvl");
+
+  // ---- Colors (read from CSS vars so the theme stays in one place) ----
+  const css = getComputedStyle(document.documentElement);
+  const COL = {
+    accent: css.getPropertyValue("--accent").trim() || "#4f6ef0",
+    accentSoft: css.getPropertyValue("--accent-soft").trim() || "#98abf7",
+    ground: css.getPropertyValue("--ground").trim() || "#2a3454",
+    ink: css.getPropertyValue("--ink").trim() || "#1f2740",
+    danger: css.getPropertyValue("--danger").trim() || "#f0654f",
+    gold: css.getPropertyValue("--gold").trim() || "#f5b73d",
+    muted: css.getPropertyValue("--muted").trim() || "#8a93ad",
+  };
+
+  // ---- Logical coordinate system (game logic runs in these units) ----
+  // We render into a 960x480 logical space and scale to fit the canvas.
+  const W = 960, H = 480;
+  const GROUND_Y = H - 84;          // top of the ground line
+  const GRAVITY = 2600;             // px / s^2
+  const JUMP_V = -920;              // initial (ground) jump velocity
+  const JUMP_V2 = -840;             // mid-air jump impulse
+  const ORB_R = 13;                 // collectible orb radius
+
+  // ---- Difficulty levels ----
+  // jumps      : total jumps allowed (ground + air)
+  // startSpeed : starting scroll speed; maxSpeed: cap; ramp: speedup per second
+  // patchBase/patchMax : chance (start -> cap) of an escalating hurdle patch
+  // maxHurdles : biggest patch; growCap: how tall single hurdles get over time
+  const LEVELS = {
+    easy:   { name: "Easy",      jumps: 1, startSpeed: 320, maxSpeed: 560, ramp: 6,  patchBase: 0,    patchMax: 0,    maxHurdles: 2, growCap: 8,  orbChance: 0.7 },
+    medium: { name: "Medium",    jumps: 2, startSpeed: 380, maxSpeed: 780, ramp: 11, patchBase: 0.10, patchMax: 0.36, maxHurdles: 3, growCap: 20, orbChance: 0.55 },
+    hard:   { name: "Difficult", jumps: 3, startSpeed: 430, maxSpeed: 920, ramp: 15, patchBase: 0.16, patchMax: 0.5,  maxHurdles: 4, growCap: 30, orbChance: 0.5 },
+  };
+  let levelKey = "medium";
+
+  // Speed multiplier — scales any level's pace. Lets players crank it up.
+  const SPEEDS = [1, 1.5, 2];
+  let speedMult = 1;
+  try {
+    const s = parseFloat(localStorage.getItem("hoprunner_speed") || "1");
+    if (SPEEDS.indexOf(s) >= 0) speedMult = s;
+  } catch (e) {}
+
+  // Build the active config: the chosen level, with its speeds scaled by speedMult.
+  function effectiveCfg() {
+    const b = LEVELS[levelKey];
+    return Object.assign({}, b, {
+      startSpeed: Math.round(b.startSpeed * speedMult),
+      maxSpeed: Math.round(b.maxSpeed * speedMult),
+      ramp: b.ramp * speedMult,
+    });
+  }
+
+  let cfg = effectiveCfg();
+
+  let dpr = 1;
+
+  function resize() {
+    dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const rect = stage.getBoundingClientRect();
+    canvas.width = Math.round(rect.width * dpr);
+    canvas.height = Math.round(rect.height * dpr);
+  }
+  window.addEventListener("resize", resize);
+
+  // ---- Game state ----
+  const STATE = { START: 0, RUNNING: 1, OVER: 2 };
+  let state = STATE.START;
+
+  const player = {
+    x: 150,
+    y: GROUND_Y,
+    r: 24,             // base radius
+    vy: 0,
+    onGround: true,
+    squash: 0,         // 0..1 visual squash on landing
+    jumpsUsed: 0,      // how many jumps used since leaving the ground
+    spin: 0,           // 1..0 flip animation on double-jump
+  };
+
+  let obstacles = [];
+  let orbs = [];
+  let particles = [];      // little expanding rings (puffs / orb pops)
+  let popups = [];         // floating "+N" score text
+  let clouds = [];
+  let speed = cfg.startSpeed;
+  let distance = 0;        // used for scoring
+  let bonus = 0;           // points from collected orbs
+  let orbsInAir = 0;       // air-combo counter (resets on landing)
+  let score = 0;
+  let best = 0;
+  let spawnTimer = 0;
+  let elapsed = 0;
+  let lastTime = 0;
+  let legPhase = 0;        // for little running feet
+  let shakeT = 0;          // tiny screen shake on death
+
+  function bestFor(key) {
+    try { return parseInt(localStorage.getItem("hoprunner_best_" + key) || "0", 10) || 0; }
+    catch (e) { return 0; }
+  }
+
+  function resetGame() {
+    obstacles = [];
+    orbs = [];
+    particles = [];
+    popups = [];
+    speed = cfg.startSpeed;
+    distance = 0;
+    bonus = 0;
+    orbsInAir = 0;
+    score = 0;
+    spawnTimer = 0.9;
+    elapsed = 0;
+    player.y = GROUND_Y;
+    player.vy = 0;
+    player.onGround = true;
+    player.squash = 0;
+    player.jumpsUsed = 0;
+    player.spin = 0;
+    seedClouds();
+  }
+
+  function seedClouds() {
+    clouds = [];
+    for (let i = 0; i < 4; i++) {
+      clouds.push({
+        x: Math.random() * W,
+        y: 40 + Math.random() * 140,
+        s: 0.3 + Math.random() * 0.5,   // parallax factor
+        scale: 0.7 + Math.random() * 0.8,
+      });
+    }
+  }
+  seedClouds();
+
+  // ---- Obstacle variety: short / tall / wide ----
+  const OB_TYPES = [
+    { w: 26, h: 38 },   // short
+    { w: 30, h: 64 },   // tall
+    { w: 52, h: 34 },   // wide
+  ];
+
+  // Place an arc of collectible orbs — a curved trail you weave through in the air.
+  // lowAbove = height of the end orbs above ground; rise = extra height at the peak.
+  function spawnOrbArc(x0, count, lowAbove, rise, spacing) {
+    for (let i = 0; i < count; i++) {
+      const t = count > 1 ? i / (count - 1) : 0.5;
+      const arc = 1 - Math.pow((t - 0.5) * 2, 2);   // 0 -> 1 -> 0
+      const y = GROUND_Y - (lowAbove + arc * rise);
+      orbs.push({ x: x0 + i * spacing, y: y, taken: false, pop: 0 });
+    }
+  }
+
+  // A single hurdle. Hurdles creep taller the longer you survive (capped per level).
+  function spawnSingle() {
+    const grow = Math.min(cfg.growCap, elapsed * 0.6);
+    const t = OB_TYPES[(Math.random() * OB_TYPES.length) | 0];
+    obstacles.push({ x: W + 40, w: t.w, h: t.h + grow });
+    if (Math.random() < cfg.orbChance) spawnOrbArc(W + 70, 3 + ((Math.random() * 2) | 0), 72, 100, 56);
+    return t.w;
+  }
+
+  // A patch: a run of hurdles that escalate in height — needs multiple jumps to clear.
+  // An orb arc rides over the top, so chaining jumps through it pays off big.
+  function spawnPatch() {
+    const n = 2 + ((Math.random() * (cfg.maxHurdles - 1)) | 0);   // 2..maxHurdles
+    const baseH = 34 + Math.min(22, elapsed * 0.5);
+    let gx = W + 40;
+    let tallest = 0;
+    for (let i = 0; i < n; i++) {
+      const h = baseH + i * 16 + Math.random() * 8;   // escalating
+      const w = 24 + Math.random() * 10;
+      obstacles.push({ x: gx, w: w, h: h });
+      tallest = Math.max(tallest, h);
+      gx += w + 30 + Math.random() * 16;
+    }
+    const span = gx - (W + 60);
+    spawnOrbArc(W + 60, n + 2, tallest + 30, 90, span / (n + 1));
+    return gx - (W + 40);                              // total patch width
+  }
+
+  // Decide the next thing to spawn and how much room to leave after it.
+  function spawnEvent() {
+    const patchChance = Math.min(cfg.patchMax, cfg.patchBase + elapsed * 0.006);
+    if (cfg.maxHurdles > 1 && elapsed > 6 && Math.random() < patchChance) {
+      scheduleNext(spawnPatch() + 150);                // extra recovery after a patch
+    } else {
+      scheduleNext(spawnSingle());
+    }
+  }
+
+  // Pixel-based pacing: gaps tighten as you survive, but never below a fair floor.
+  function scheduleNext(extraPx) {
+    const gapPx = Math.max(190, 250 - elapsed * 1.4 + Math.random() * 170) + (extraPx || 0);
+    spawnTimer = gapPx / speed;
+  }
+
+  function spawnRing(x, y, color) {
+    particles.push({ x: x, y: y, r: 6, life: 0.4, color: color });
+  }
+
+  // ---- Input ----
+  function onTap(e) {
+    if (e) e.preventDefault();
+    if (state === STATE.RUNNING) {
+      jump();
+    } else if (state === STATE.OVER) {
+      // small guard so the death-click doesn't instantly restart
+      if (overReady) startGame();
+    }
+    // START state is handled by the level picker buttons.
+  }
+
+  let overReady = false;
+
+  function jump() {
+    if (player.jumpsUsed < cfg.jumps) {
+      player.vy = player.jumpsUsed === 0 ? JUMP_V : JUMP_V2;
+      player.onGround = false;
+      player.jumpsUsed++;
+      if (player.jumpsUsed >= 2) {
+        spawnRing(player.x, player.y - player.r, COL.accentSoft);  // puff
+        player.spin = 1;                                           // flip
+      }
+    }
+  }
+
+  function chooseLevel(key) {
+    if (!LEVELS[key]) return;
+    levelKey = key;
+    startGame();
+  }
+
+  function startGame() {
+    cfg = effectiveCfg();          // apply current level + speed choice
+    best = bestFor(levelKey);
+    resetGame();
+    state = STATE.RUNNING;
+    startScreen.classList.add("hidden");
+    overScreen.classList.add("hidden");
+  }
+
+  function showStart() {
+    state = STATE.START;
+    overScreen.classList.add("hidden");
+    startScreen.classList.remove("hidden");
+    refreshBests();
+  }
+
+  function refreshBests() {
+    ["easy", "medium", "hard"].forEach(function (k) {
+      const el = document.getElementById("best-" + k);
+      if (el) el.textContent = "Best " + pad(bestFor(k));
+    });
+  }
+
+  function gameOver() {
+    state = STATE.OVER;
+    shakeT = 0.35;
+    score = Math.floor(distance / 10) + bonus;
+    const prev = bestFor(levelKey);
+    const isNew = score > prev;
+    if (isNew) {
+      try { localStorage.setItem("hoprunner_best_" + levelKey, String(score)); } catch (e) {}
+    }
+    overLevelEl.textContent = speedMult > 1 ? cfg.name + " · " + speedMult + "×" : cfg.name;
+    finalScoreEl.textContent = pad(score);
+    bestLineEl.innerHTML = isNew
+      ? '<span class="newbest">★ New best!</span>'
+      : "Best: " + pad(Math.max(prev, score));
+    overReady = false;
+    overScreen.classList.remove("hidden");
+    // require a brief pause before restart accepts the click
+    setTimeout(function () { overReady = true; }, 450);
+  }
+
+  function pad(n) { return String(n).padStart(3, "0"); }
+
+  // Pointer + keyboard (keyboard kept as a quiet bonus; spec is click/tap)
+  canvas.addEventListener("pointerdown", onTap);
+  overScreen.addEventListener("pointerdown", onTap);
+  window.addEventListener("keydown", function (e) {
+    // Space / Up jump while running and restart on game over; ignored on the picker.
+    if ((e.code === "Space" || e.code === "ArrowUp") && state !== STATE.START) {
+      e.preventDefault();
+      onTap();
+    }
+  });
+
+  // Level picker buttons
+  document.querySelectorAll(".lvl").forEach(function (btn) {
+    btn.addEventListener("pointerdown", function (e) {
+      e.preventDefault();
+      e.stopPropagation();
+      chooseLevel(btn.getAttribute("data-level"));
+    });
+  });
+
+  // "Change level" on the game-over screen returns to the picker.
+  changeLvlBtn.addEventListener("pointerdown", function (e) {
+    e.preventDefault();
+    e.stopPropagation();
+    showStart();
+  });
+
+  // Speed selector — just sets the multiplier; doesn't start the game.
+  function refreshSpeedSel() {
+    document.querySelectorAll(".spd").forEach(function (b) {
+      b.classList.toggle("selected", parseFloat(b.getAttribute("data-speed")) === speedMult);
+    });
+  }
+  document.querySelectorAll(".spd").forEach(function (btn) {
+    btn.addEventListener("pointerdown", function (e) {
+      e.preventDefault();
+      e.stopPropagation();
+      speedMult = parseFloat(btn.getAttribute("data-speed"));
+      try { localStorage.setItem("hoprunner_speed", String(speedMult)); } catch (err) {}
+      refreshSpeedSel();
+    });
+  });
+
+  refreshBests();
+  refreshSpeedSel();
+
+  // ---- Update ----
+  function update(dt) {
+    if (state !== STATE.RUNNING) return;
+
+    elapsed += dt;
+    speed = Math.min(cfg.maxSpeed, cfg.startSpeed + elapsed * cfg.ramp);
+    distance += speed * dt;
+
+    // physics
+    player.vy += GRAVITY * dt;
+    player.y += player.vy * dt;
+    if (player.y >= GROUND_Y) {
+      if (!player.onGround) player.squash = 1;  // just landed
+      player.y = GROUND_Y;
+      player.vy = 0;
+      player.onGround = true;
+      player.jumpsUsed = 0;
+      orbsInAir = 0;                            // air-combo resets on touchdown
+    }
+    player.squash = Math.max(0, player.squash - dt * 5);
+    if (player.spin > 0) player.spin = Math.max(0, player.spin - dt * 3);
+    legPhase += dt * (speed / 60);
+
+    // clouds drift
+    for (const c of clouds) {
+      c.x -= speed * c.s * dt;
+      if (c.x < -80) { c.x = W + 60; c.y = 40 + Math.random() * 140; c.scale = 0.7 + Math.random() * 0.8; }
+    }
+
+    // spawn
+    spawnTimer -= dt;
+    if (spawnTimer <= 0) spawnEvent();
+
+    // move + cull obstacles
+    for (const o of obstacles) o.x -= speed * dt;
+    obstacles = obstacles.filter((o) => o.x + o.w > -20);
+
+    // orbs: drift with the world, collect on overlap (air-combo grows the payout)
+    const pcx = player.x, pcy = player.y - player.r, pcr = player.r - 2;
+    for (const orb of orbs) {
+      orb.x -= speed * dt;
+      if (orb.taken) { orb.pop = Math.min(1, orb.pop + dt * 4); continue; }
+      const dx = orb.x - pcx, dy = orb.y - pcy;
+      if (dx * dx + dy * dy < (pcr + ORB_R) * (pcr + ORB_R)) {
+        orb.taken = true;
+        orb.pop = 0.001;
+        orbsInAir++;
+        const gain = 5 * orbsInAir;             // 5, 10, 15... chain them in one leap
+        bonus += gain;
+        spawnRing(orb.x, orb.y, COL.gold);
+        popups.push({ x: orb.x, y: orb.y, text: "+" + gain, life: 0.9 });
+      }
+    }
+    orbs = orbs.filter((o) => o.x > -30 && o.pop < 1);
+
+    // particles + floating popups
+    for (const p of particles) { p.life -= dt; p.r += dt * 90; }
+    particles = particles.filter((p) => p.life > 0);
+    for (const u of popups) { u.life -= dt; u.y -= dt * 36; }
+    popups = popups.filter((u) => u.life > 0);
+
+    // collision (circle vs rect, with a forgiving inset)
+    const pad = 6;
+    const px = player.x, py = player.y - player.r;  // center of body
+    const pr = player.r - 3;
+    for (const o of obstacles) {
+      const rx = o.x + pad, ry = GROUND_Y - o.h + pad;
+      const rw = o.w - pad * 2, rh = o.h - pad * 2;
+      const cx = clamp(px, rx, rx + rw);
+      const cy = clamp(py, ry, ry + rh);
+      const dx = px - cx, dy = py - cy;
+      if (dx * dx + dy * dy < pr * pr) { gameOver(); break; }
+    }
+
+    if (shakeT > 0) shakeT = Math.max(0, shakeT - dt);
+  }
+
+  function clamp(v, a, b) { return v < a ? a : v > b ? b : v; }
+
+  // ---- Render ----
+  function draw() {
+    const sx = canvas.width / W, sy = canvas.height / H;
+    ctx.setTransform(sx, 0, 0, sy, 0, 0);
+    ctx.clearRect(0, 0, W, H);
+
+    // tiny shake on death
+    if (shakeT > 0) {
+      const m = shakeT * 14;
+      ctx.translate((Math.random() - 0.5) * m, (Math.random() - 0.5) * m);
+    }
+
+    // background clouds
+    for (const c of clouds) drawCloud(c.x, c.y, c.scale);
+
+    // ground line
+    ctx.fillStyle = COL.ground;
+    ctx.fillRect(0, GROUND_Y, W, 4);
+    // dashed track detail
+    ctx.fillStyle = "rgba(42,52,84,0.18)";
+    const dashW = 26, gap = 22, total = dashW + gap;
+    const off = (distance % total);
+    for (let x = -off; x < W; x += total) ctx.fillRect(x, GROUND_Y + 16, dashW, 3);
+
+    // obstacles
+    for (const o of obstacles) drawObstacle(o);
+
+    // collectible orbs
+    for (const orb of orbs) drawOrb(orb);
+
+    // player
+    drawPlayer();
+
+    // particles (rings) + floating score popups
+    for (const p of particles) drawRing(p);
+    for (const u of popups) drawPopup(u);
+
+    // live score (during run)
+    if (state === STATE.RUNNING) {
+      const live = Math.floor(distance / 10) + bonus;
+      ctx.fillStyle = COL.ink;
+      ctx.font = "800 30px -apple-system, Segoe UI, Roboto, sans-serif";
+      ctx.textAlign = "right";
+      ctx.fillText(pad(live), W - 26, 48);
+      ctx.fillStyle = COL.muted;
+      ctx.font = "600 13px -apple-system, Segoe UI, Roboto, sans-serif";
+      ctx.fillText("BEST " + pad(best), W - 26, 70);
+    }
+
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+  }
+
+  function drawCloud(x, y, scale) {
+    ctx.fillStyle = "rgba(152,171,247,0.18)";
+    ctx.beginPath();
+    ctx.arc(x, y, 18 * scale, 0, Math.PI * 2);
+    ctx.arc(x + 20 * scale, y + 4 * scale, 14 * scale, 0, Math.PI * 2);
+    ctx.arc(x - 18 * scale, y + 6 * scale, 12 * scale, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  function drawObstacle(o) {
+    const y = GROUND_Y - o.h;
+    roundRect(o.x, y, o.w, o.h, 6);
+    ctx.fillStyle = COL.danger;
+    ctx.fill();
+    // subtle top highlight
+    ctx.fillStyle = "rgba(255,255,255,0.22)";
+    roundRect(o.x + 4, y + 4, o.w - 8, 6, 3);
+    ctx.fill();
+  }
+
+  function drawPlayer() {
+    const sq = player.squash;                 // 0..1
+    const rx = player.r * (1 + sq * 0.28);
+    const ry = player.r * (1 - sq * 0.28);
+    const cx = player.x;
+    const cy = player.y - ry;
+
+    // shadow
+    ctx.fillStyle = "rgba(31,39,64,0.12)";
+    const airLift = clamp((GROUND_Y - player.y) / 160, 0, 1);
+    ctx.beginPath();
+    ctx.ellipse(cx, GROUND_Y + 2, rx * (1 - airLift * 0.4), 6 * (1 - airLift * 0.5), 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // little running legs (only while grounded)
+    if (player.onGround && state === STATE.RUNNING) {
+      ctx.strokeStyle = COL.accent;
+      ctx.lineWidth = 6;
+      ctx.lineCap = "round";
+      const swing = Math.sin(legPhase) * 7;
+      ctx.beginPath();
+      ctx.moveTo(cx - 8, cy + ry - 2);
+      ctx.lineTo(cx - 8 + swing, GROUND_Y);
+      ctx.moveTo(cx + 8, cy + ry - 2);
+      ctx.lineTo(cx + 8 - swing, GROUND_Y);
+      ctx.stroke();
+    }
+
+    // body + face (rotate for the double-jump flip)
+    ctx.save();
+    ctx.translate(cx, cy);
+    if (player.spin > 0) ctx.rotate((1 - player.spin) * Math.PI * 2);
+
+    ctx.fillStyle = COL.accent;
+    ctx.beginPath();
+    ctx.ellipse(0, 0, rx, ry, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    const look = player.onGround ? 0 : -2;
+    ctx.fillStyle = "#fff";
+    ctx.beginPath();
+    ctx.arc(6, -4 + look, 6, 0, Math.PI * 2);
+    ctx.arc(16, -4 + look, 6, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = COL.ink;
+    ctx.beginPath();
+    ctx.arc(8, -4 + look, 2.6, 0, Math.PI * 2);
+    ctx.arc(18, -4 + look, 2.6, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  function drawOrb(orb) {
+    let r = ORB_R, alpha = 1;
+    if (orb.pop > 0) { r = ORB_R * (1 + orb.pop * 1.2); alpha = 1 - orb.pop; }
+    ctx.globalAlpha = alpha;
+    ctx.fillStyle = "rgba(245,183,61,0.18)";          // soft glow
+    ctx.beginPath(); ctx.arc(orb.x, orb.y, r + 6, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = COL.gold;                          // body
+    ctx.beginPath(); ctx.arc(orb.x, orb.y, r, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = "rgba(255,255,255,0.7)"; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.arc(orb.x, orb.y, r, 0, Math.PI * 2); ctx.stroke();
+    ctx.fillStyle = "rgba(255,255,255,0.85)";          // shine
+    ctx.beginPath(); ctx.arc(orb.x - r * 0.32, orb.y - r * 0.32, r * 0.22, 0, Math.PI * 2); ctx.fill();
+    ctx.globalAlpha = 1;
+  }
+
+  function drawRing(p) {
+    ctx.globalAlpha = Math.max(0, p.life / 0.4);
+    ctx.strokeStyle = p.color; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2); ctx.stroke();
+    ctx.globalAlpha = 1;
+  }
+
+  function drawPopup(u) {
+    ctx.globalAlpha = Math.max(0, Math.min(1, u.life / 0.5));
+    ctx.fillStyle = COL.gold;
+    ctx.font = "800 18px -apple-system, Segoe UI, Roboto, sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText(u.text, u.x, u.y);
+    ctx.globalAlpha = 1;
+  }
+
+  function roundRect(x, y, w, h, r) {
+    r = Math.min(r, w / 2, h / 2);
+    ctx.beginPath();
+    ctx.moveTo(x + r, y);
+    ctx.arcTo(x + w, y, x + w, y + h, r);
+    ctx.arcTo(x + w, y + h, x, y + h, r);
+    ctx.arcTo(x, y + h, x, y, r);
+    ctx.arcTo(x, y, x + w, y, r);
+    ctx.closePath();
+  }
+
+  // ---- Main loop ----
+  function frame(now) {
+    if (!lastTime) lastTime = now;
+    let dt = (now - lastTime) / 1000;
+    lastTime = now;
+    if (dt > 0.05) dt = 0.05;   // clamp after tab-switch / lag spikes
+    update(dt);
+    draw();
+    requestAnimationFrame(frame);
+  }
+
+  resize();
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>

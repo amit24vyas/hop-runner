@@ -1,0 +1,11 @@
+# Netlify config — static site, no build needed.
+[build]
+  publish = "."
+  command = ""
+
+# Friendly cache + security headers for a static game.
+[[headers]]
+  for = "/*"
+  [headers.values]
+    X-Content-Type-Options = "nosniff"
+    Referrer-Policy = "no-referrer-when-downgrade"

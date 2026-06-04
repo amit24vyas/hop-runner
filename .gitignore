@@ -1,0 +1,12 @@
+# OS / editor cruft
+.DS_Store
+Thumbs.db
+*.swp
+.idea/
+.vscode/
+
+# Netlify
+.netlify/
+
+# Local dev preview config (not needed to run the game)
+.claude/
